@@ -251,7 +251,7 @@ async def test_group_chat_not_enabled_replies_with_the_chat_id_instead_of_downlo
     assert "-100777" in message.replies[0].text
 
 
-async def test_group_chat_enabled_allows_any_member_but_never_uses_cookies_for_them(tmp_path):
+async def test_enabled_group_allows_any_member_to_use_the_logged_in_fallback(tmp_path):
     video_a = make_video(tmp_path, "a")
     video_b = make_video(tmp_path, "b")
     downloader = FakeDownloader(video_a, video_b)
@@ -262,7 +262,7 @@ async def test_group_chat_enabled_allows_any_member_but_never_uses_cookies_for_t
 
     update, message = make_update(URL, user_id=999, chat_id=-100777, chat_type="supergroup")
     await handlers.handle_message(update, make_context(bot))
-    assert downloader.calls == [(URL, False)]
+    assert downloader.calls == [(URL, True)]
     assert message.replies[0].deleted is True
     assert bot.videos[0]["chat_id"] == -100777
 
@@ -270,6 +270,35 @@ async def test_group_chat_enabled_allows_any_member_but_never_uses_cookies_for_t
     await handlers.handle_message(update, make_context(bot))
     assert downloader.calls[-1] == (URL, True)
     assert message.replies[0].deleted is True
+
+
+async def test_groups_not_enabled_and_private_chats_do_not_get_cookie_fallback_for_others(tmp_path):
+    video_a = make_video(tmp_path, "a")
+    video_b = make_video(tmp_path, "b")
+    video_c = make_video(tmp_path, "c")
+    downloader = FakeDownloader(video_a, video_b)
+    handlers = make_handlers(
+        downloader, allowed={111, 222}, auth={111}, allowed_groups={-100777}
+    )
+    bot = FakeBot()
+
+    # Allowlisted non-auth user in a group that is not open to all members: public only.
+    update, _ = make_update(URL, user_id=222, chat_id=-100555, chat_type="group")
+    await handlers.handle_message(update, make_context(bot))
+    assert downloader.calls == [(URL, False)]
+
+    # Auth user keeps logged-in fallback anywhere.
+    update, _ = make_update(URL, user_id=111, chat_id=-100555, chat_type="group")
+    await handlers.handle_message(update, make_context(bot))
+    assert downloader.calls[-1] == (URL, True)
+
+    # Enabled group without any TELEGRAM_AUTH_USER_IDS has logged-in fallback disabled.
+    disabled_handlers = make_handlers(
+        FakeDownloader(video_c), allowed={111}, auth=(), allowed_groups={-100777}
+    )
+    update, _ = make_update(URL, user_id=999, chat_id=-100777, chat_type="supergroup")
+    await disabled_handlers.handle_message(update, make_context(bot))
+    assert disabled_handlers._downloader.calls == [(URL, False)]
 
 
 async def test_enabled_group_members_other_than_the_allowlist_are_still_private_chat_denied():
@@ -601,7 +630,7 @@ async def test_start_and_help_show_access_level_and_upload_limit():
         "/help", user_id=999, chat_id=-100777, chat_type="supergroup"
     )
     await open_handlers.help(update, context)
-    assert "public Instagram links only" in message.replies[0].text
+    assert "public links and logged-in Instagram links" in message.replies[0].text
     assert "Group chat ID" not in message.replies[0].text
 
     update, message = make_update(
@@ -645,6 +674,19 @@ async def test_start_shows_the_full_feature_list_and_help_stays_short():
     text = message.replies[0].text
     assert "public Instagram links only" in text
     assert "Logged-in fallback" not in text
+
+    open_handlers = make_handlers(
+        FakeDownloader(), allowed={111}, auth={111}, allowed_groups={-100777}
+    )
+    update, message = make_update(
+        "/start", user_id=999, chat_id=-100777, chat_type="supergroup"
+    )
+    await open_handlers.start(update, context)
+    text = message.replies[0].text
+    assert "public links and logged-in Instagram links" in text
+    assert "Logged-in fallback" in text
+    assert "bot owner's saved" in text
+    assert telegram_length(text) <= TELEGRAM_TEXT_LIMIT
 
     update, message = make_update("/help", user_id=111)
     await handlers.help(update, context)
@@ -1026,6 +1068,14 @@ async def test_status_command_reports_state_without_secrets():
     await handlers_auth.status(update, make_context())
     assert "enabled for 1 user(s)" in message.replies[0].text
     assert "no cookies file is configured" in message.replies[0].text
+
+    handlers_group = make_handlers(
+        FakeDownloader(), auth={111}, allowed_groups={-100777}, cookies_file=None
+    )
+    update, message = make_update("/status", user_id=999, chat_id=-100777, chat_type="supergroup")
+    await handlers_group.status(update, make_context())
+    text = message.replies[0].text
+    assert "enabled for 1 user(s) and all members of 1 open group chat(s)" in text
 
     update, message = make_update("/status", user_id=999)
     await handlers_auth.status(update, make_context())

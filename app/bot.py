@@ -188,8 +188,14 @@ class BotHandlers:
         chat_type = getattr(chat, "type", None)
         return chat_type in _GROUP_CHAT_TYPES and getattr(chat, "id", None) in self._allowed_group_ids
 
-    def _has_auth_access(self, user_id: int) -> bool:
-        return user_id in self._auth_user_ids
+    def _has_auth_access(self, user_id: int, chat: Any = None) -> bool:
+        """Auth users and every member of an enabled group get the logged-in cookie fallback."""
+        if user_id in self._auth_user_ids:
+            return True
+        if not self._auth_user_ids:
+            return False
+        chat_type = getattr(chat, "type", None)
+        return chat_type in _GROUP_CHAT_TYPES and getattr(chat, "id", None) in self._allowed_group_ids
 
     @staticmethod
     async def _deny_access(message: Any, chat: Any, user_id: int, purpose: str) -> None:
@@ -208,16 +214,16 @@ class BotHandlers:
             except TelegramError:
                 logger.warning("Could not deliver the group-not-enabled message")
 
-    def _access_label(self, user_id: int) -> str:
-        if self._has_auth_access(user_id):
+    def _access_label(self, user_id: int, chat: Any = None) -> str:
+        if self._has_auth_access(user_id, chat):
             return "public links and logged-in Instagram links"
         return "public Instagram links only"
 
-    def _help_text(self, user_id: int) -> str:
+    def _help_text(self, user_id: int, chat: Any = None) -> str:
         return (
             "Send me one or more Instagram post or Reel links and I'll send back the video(s) with the\n"
             "original caption and a source credit.\n\n"
-            f"Your access: {self._access_label(user_id)}\n"
+            f"Your access: {self._access_label(user_id, chat)}\n"
             f"Maximum upload size: {self._max_upload_mb} MB per video\n"
             f"Links per message: up to 5 (up to {self._max_queued_per_user} links in progress at once)\n\n"
             "Supported: single-video posts, Reels, and multi-video carousels from instagram.com.\n"
@@ -227,14 +233,14 @@ class BotHandlers:
             "Only download content you own or have permission to save and share."
         )
 
-    def _start_text(self, user_id: int) -> str:
+    def _start_text(self, user_id: int, chat: Any = None) -> str:
         lines = [
             "Instagram to Telegram bot",
             "",
             "Send me one or more Instagram post or Reel links and I'll send back the video(s) "
             "with the original caption and a source credit.",
             "",
-            f"Your access: {self._access_label(user_id)}",
+            f"Your access: {self._access_label(user_id, chat)}",
             f"Maximum upload size: {self._max_upload_mb} MB per video",
             f"Links per message: up to 5; up to {self._max_queued_per_user} links in progress per user",
             "",
@@ -259,17 +265,25 @@ class BotHandlers:
             "- /status: uptime, active/queued jobs, upload limit, yt-dlp version, cookie readiness, "
             "open group chats, and cached download count.",
             "- Groups: I only reply to Instagram links, mentions, or replies to me. In a group enabled "
-            "for all members, any member can use me for public links; otherwise only allowlisted users can. "
-            "The Delete button only works for the person who sent the link.",
+            "for all members, any member can use me, including the logged-in fallback; otherwise only "
+            "allowlisted users can. The Delete button only works for the person who sent the link.",
         ]
-        if self._has_auth_access(user_id):
+        if self._has_auth_access(user_id, chat):
             lines += [
                 "",
-                "Logged-in fallback (your account)",
+                "Logged-in fallback",
                 "- For each link I try a public download first. If Instagram requires a login, "
                 "I retry with the saved Instagram cookies.",
-                "- Other group members never use the saved cookies; they always get public downloads only.",
             ]
+            if user_id in self._auth_user_ids:
+                lines.append(
+                    "- Your links can use the saved cookies, and so can every member of an open group."
+                )
+            else:
+                lines.append(
+                    "- This group is open to all members, so your links can use the bot owner's saved "
+                    "cookies. Only send links you have permission to download."
+                )
         lines += [
             "",
             "Not supported",
@@ -298,7 +312,7 @@ class BotHandlers:
         if not self._can_use(user.id, chat):
             await self._deny_access(message, chat, user.id, "help request")
             return
-        text = self._start_text(user.id) if full else self._help_text(user.id)
+        text = self._start_text(user.id, chat) if full else self._help_text(user.id, chat)
         if chat.type in _GROUP_CHAT_TYPES and chat.id not in self._allowed_group_ids:
             logger.info(
                 "Help request from user %s in group chat %s (not in TELEGRAM_ALLOWED_GROUP_IDS)",
@@ -334,9 +348,10 @@ class BotHandlers:
         if self._auth_user_ids:
             reason = check_instagram_cookie_file(self._cookies_file)
             cookie_state = "ready" if reason is None else f"not usable ({reason})"
-            lines.append(
-                f"Logged-in fallback: enabled for {len(self._auth_user_ids)} user(s), cookies: {cookie_state}"
-            )
+            scope = f"{len(self._auth_user_ids)} user(s)"
+            if self._allowed_group_ids:
+                scope += f" and all members of {len(self._allowed_group_ids)} open group chat(s)"
+            lines.append(f"Logged-in fallback: enabled for {scope}, cookies: {cookie_state}")
         else:
             lines.append("Logged-in fallback: disabled (TELEGRAM_AUTH_USER_IDS is empty)")
         if self._allowed_group_ids:
@@ -394,7 +409,7 @@ class BotHandlers:
             return
 
         self._active_by_user[user.id] = active + len(urls)
-        allow_auth = self._has_auth_access(user.id)
+        allow_auth = self._has_auth_access(user.id, chat)
         try:
             for url in urls:
                 await self._process_link(
@@ -709,8 +724,8 @@ def run_bot(config: Config, downloader: InstagramDownloader | None = None) -> No
                 )
         application = create_application(config, downloader)
         logger.info(
-            "Bot starting: %d allowed user(s), %d with logged-in Instagram access, %d open group chat(s), "
-            "cookies %s, upload limit %d MB",
+            "Bot starting: %d allowed user(s), %d with logged-in Instagram access, %d open group chat(s) "
+            "(all members use logged-in fallback), cookies %s, upload limit %d MB",
             len(config.allowed_user_ids),
             len(config.auth_user_ids),
             len(config.allowed_group_ids),
