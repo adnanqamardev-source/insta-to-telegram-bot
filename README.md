@@ -2,6 +2,8 @@
 
 Send an Instagram post or Reel link to a Telegram bot and get the video back with its original caption and a source credit. Runs locally on your own computer using Telegram long polling — no public server, domain, or paid hosting is needed.
 
+Day-to-day changes (adding or removing users and groups, refreshing cookies, restarting, logs, backup) are in the [operator guide](GUIDE.md).
+
 ```text
 You:    https://www.instagram.com/reel/Code1/
 Bot:    [video] with the original caption
@@ -11,6 +13,7 @@ Bot:    [video] with the original caption
 
 ## Contents
 
+- [Operator guide (add, remove, change)](GUIDE.md) — day-to-day handbook for users, groups, cookies, logs, backup, and uninstalling
 - [Features](#features)
 - [What it sends](#what-it-sends)
 - [Supported and unsupported links](#supported-and-unsupported-links)
@@ -479,6 +482,7 @@ app/
   bot.py            Telegram handlers, queueing, delivery, logging setup
 tests/              unit and flow tests using fake downloaders and Telegram objects
 scripts/            Windows autostart, restart supervisor, and launcher
+GUIDE.md            operator handbook: add/remove users and groups, cookies, logs, backup
 .env.example        configuration template
 requirements.txt    runtime dependencies (pinned)
 requirements-dev.txt  runtime + test dependencies
