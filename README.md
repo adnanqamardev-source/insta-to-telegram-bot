@@ -328,7 +328,7 @@ Some posts require an Instagram login to view, and Instagram sometimes rate-limi
 ### How the fallback behaves
 
 - For every link, the bot tries a public download first. Public downloads never use your cookies.
-- If the public attempt reports that a login is required, and the sender is in `TELEGRAM_AUTH_USER_IDS` (or in an enabled group while `TELEGRAM_AUTH_USER_IDS` is non-empty), and the cookie file is usable, the bot retries with the cookies.
+- If the public attempt reports that a login is required (or that the content is restricted to certain audiences), and the sender is in `TELEGRAM_AUTH_USER_IDS` (or in an enabled group while `TELEGRAM_AUTH_USER_IDS` is non-empty), and the cookie file is usable, the bot retries with the cookies.
 - The cookie file must be under 5 MB and contain a Netscape-format `sessionid` cookie for `instagram.com` (or a subdomain such as `www.instagram.com`). The bot checks this before retrying and gives a specific error otherwise. Cookie values are never printed.
 - `yt-dlp` rewrites its cookie file when it finishes, so the bot passes a disposable copy inside the job folder and deletes it right after extraction. Your original export is not modified.
 - Replace the cookie file with a fresh export when the session expires; no restart is needed to pick up new file contents.
@@ -439,7 +439,7 @@ Install the development dependencies and run the test suite:
 .\.venv\Scripts\python.exe -m pytest
 ```
 
-The suite uses no network and no real Telegram or Instagram credentials (160 tests pass). It uses fake downloaders and Telegram objects and covers configuration validation (including open group chat IDs), link allowlisting and lookalike domains, multi-link parsing, caption truncation and chunking, cookie-file validation, auth retry and error mapping, carousels, cache hits/expiry/eviction, ffmpeg compression fallbacks, stale temp cleanup, Telegram handlers for private chats and groups, group addressing rules, group enabling with logged-in fallback for every member, plain-text delivery, status stages and progress text, overlapping upload/download locking, per-user queue caps, the Delete button and requester checks, `/status`, error handling, and error fallbacks.
+The suite uses no network and no real Telegram or Instagram credentials (163 tests pass). It uses fake downloaders and Telegram objects and covers configuration validation (including open group chat IDs), link allowlisting and lookalike domains, multi-link parsing, caption truncation and chunking, cookie-file validation, auth retry and error mapping, carousels, cache hits/expiry/eviction, ffmpeg compression fallbacks, stale temp cleanup, Telegram handlers for private chats and groups, group addressing rules, group enabling with logged-in fallback for every member, audience-restricted cookie retries, plain-text delivery, status stages and progress text, overlapping upload/download locking, per-user queue caps, the Delete button and requester checks, `/status`, error handling, and error fallbacks.
 
 ## Project layout
 

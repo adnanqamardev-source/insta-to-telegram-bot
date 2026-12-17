@@ -62,6 +62,9 @@ _LOGIN_MARKERS = (
     "only available for registered users",
     "checkpoint",
     "challenge_required",
+    # Logged-out requests for audience-restricted posts; the logged-in session can still play them.
+    "isn't available to everyone",
+    "can't be seen by certain audiences",
 )
 
 _UNSUPPORTED_MARKERS = (
@@ -749,7 +752,7 @@ def _string_or_none(value: object) -> str | None:
 
 
 def _translate_download_error(message: str) -> InstagramError:
-    text = message.lower()
+    text = message.lower().replace("\u2019", "'")
     if any(marker in text for marker in _LOGIN_MARKERS):
         error: InstagramError = LoginRequiredError(message)
     elif any(marker in text for marker in _UNSUPPORTED_MARKERS):

@@ -33,6 +33,10 @@ LOGIN_ERROR = (
     "ERROR: [Instagram] Code1: This content is only available for registered users who follow this account. "
     "Use --cookies-from-browser or --cookies for the authentication."
 )
+AUDIENCE_RESTRICTED_ERROR = (
+    "ERROR: [Instagram] Code1: This content isn't available to everyone: "
+    "It can't be seen by certain audiences."
+)
 
 
 class FakeYDL:
@@ -623,6 +627,47 @@ def test_login_failure_with_auth_twice_reports_auth_failed(tmp_path):
     assert copied_cookies != cookies
     assert copied_cookies.parent == job_dir_for_call(factory.calls[1])
     assert cookies.read_text(encoding="utf-8") == COOKIE_FILE_TEXT
+    assert_all_job_dirs_cleaned(factory.calls)
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        AUDIENCE_RESTRICTED_ERROR,
+        AUDIENCE_RESTRICTED_ERROR.replace("'", "\u2019"),
+    ],
+    ids=["straight-apostrophe", "typographic-apostrophe"],
+)
+def test_audience_restricted_error_retries_with_cookies_and_succeeds(tmp_path, error):
+    cookies = write_cookie_file(tmp_path)
+    downloader, factory = make_downloader(
+        tmp_path,
+        [DownloadError(error), file_writer(caption="Restricted caption")],
+        cookies_file=cookies,
+    )
+
+    post = downloader.download_for_user(URL, allow_auth=True)
+    try:
+        assert post.caption == "Restricted caption"
+    finally:
+        post.cleanup()
+    assert len(factory.calls) == 2
+    assert "cookiefile" not in factory.calls[0]["params"]
+    assert "cookiefile" in factory.calls[1]["params"]
+    assert downloader.cache_entry_count() == 0
+
+
+def test_audience_restricted_error_without_grant_asks_for_auth(tmp_path):
+    cookies = write_cookie_file(tmp_path)
+    downloader, factory = make_downloader(
+        tmp_path, [DownloadError(AUDIENCE_RESTRICTED_ERROR)], cookies_file=cookies
+    )
+
+    with pytest.raises(AuthNotGrantedError):
+        downloader.download_for_user(URL, allow_auth=False)
+
+    assert len(factory.calls) == 1
+    assert "cookiefile" not in factory.calls[0]["params"]
     assert_all_job_dirs_cleaned(factory.calls)
 
 
