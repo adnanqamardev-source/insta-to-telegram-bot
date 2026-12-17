@@ -40,17 +40,18 @@ Dependencies are pinned in `requirements.txt`: `python-telegram-bot`, `yt-dlp`, 
 
 ## Setup
 
+Download or clone the project, open PowerShell in the project folder, then:
+
 ```powershell
-cd "C:\Users\adnan\Desktop\New folder\insta-to-telegram-bot"
-
-# A virtual environment with dependencies is already present at .venv for this copy.
-# On a fresh copy, create and populate it with:
-#   py -m venv .venv
-#   .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-
+py -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 Copy-Item .env.example .env
 notepad .env
 ```
+
+On Linux or macOS, use `python3 -m venv .venv`, `.venv/bin/python -m pip install -r requirements.txt`, and `cp .env.example .env` instead; where the commands below use `.\.venv\Scripts\python.exe`, use `.venv/bin/python`.
+
+The virtual environment, installed packages, and `.env` are not included in a clone or download (git ignores them), and no secrets are stored in this repository. Logged-in fallback also needs your own Instagram cookies file (see [Logged-in Instagram access (cookies)](#logged-in-instagram-access-cookies)), and compressing videos over the upload limit needs `ffmpeg` on `PATH`; both are optional.
 
 Fill in `.env`:
 
