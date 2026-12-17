@@ -384,17 +384,44 @@ Only raise `MAX_UPLOAD_MB` above 50 when those URLs point at a working local ser
 
 ## Keeping the bot running
 
-- The simplest option is to leave the PowerShell window open while using the bot.
-- To start it automatically on Windows, create a Task in **Task Scheduler** (`Win+R` → `taskschd.msc`):
-  1. **Create Task…** → General: name it `Instagram to Telegram bot` and choose **Run only when user is logged on**.
-  2. **Triggers** → New → **At log on**.
-  3. **Actions** → New → **Start a program**:
-     - Program/script: `C:\path\to\insta-to-telegram-bot\.venv\Scripts\python.exe`
-     - Add arguments: `-m app`
-     - Start in: `C:\path\to\insta-to-telegram-bot`
-  4. **Settings**: uncheck **Stop the task if it runs longer than**, and choose **Do not start a new instance** under "If the task is already running".
-  5. Right-click the task → **Run** to test it. Use `/status` in Telegram to confirm it is alive; log lines are only written to the console, not to a file, so a scheduled task hides them.
-- Run only one copy of the bot at a time. Restart it after changing `.env`.
+Running `python -m app` in a terminal stops when the window closes, the PC restarts, or the process crashes. The `scripts` folder contains a supervisor that keeps it up on Windows:
+
+| File | Purpose |
+| --- | --- |
+| `scripts\install-autostart.ps1` | Registers the scheduled task, stops the PC from sleeping while plugged in, and starts the bot now. |
+| `scripts\run-bot.ps1` | Starts the bot and restarts it after a crash (10 s, backing off to 5 minutes). Refuses to start a second copy. |
+| `scripts\launch-bot.cmd` | Sends bot output to the log file. |
+| `scripts\uninstall-autostart.ps1` | Stops the bot and removes the scheduled task. |
+
+Install it once from a normal PowerShell window (no administrator rights needed):
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install-autostart.ps1
+```
+
+This registers the scheduled task `InstaToTelegramBot`, which starts at sign-in and is re-checked every five minutes, so the bot comes back after a crash, a closed window, or a reboot. Confirm it is alive with `/status` in Telegram.
+
+Logs are kept for 14 days:
+
+```text
+logs\bot-YYYYMMDD.log       bot output: links, timings, errors
+logs\wrapper-YYYYMMDD.log   starts, exit codes, restart delays
+```
+
+Follow them live with:
+
+```powershell
+Get-Content .\logs\bot-*.log -Tail 50 -Wait
+```
+
+Things to know:
+
+- The task runs in your user session, so the bot is online while you are signed in. After a reboot it starts at sign-in; enable automatic sign-in (`netplwiz`) if you want it up without anyone logging in.
+- `install-autostart.ps1` sets standby and hibernation to never while plugged in. Pass `-SkipPowerSettings` to leave the power plan alone. A laptop on battery can still sleep.
+- Only one copy may poll Telegram. Stop a manual `python -m app` before starting the task; the supervisor exits instead of starting a duplicate.
+- After changing `.env`, restart the bot: `Stop-ScheduledTask -TaskName InstaToTelegramBot; Start-ScheduledTask -TaskName InstaToTelegramBot`.
+- To stop the bot and remove the task: `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\uninstall-autostart.ps1`.
+- On Linux, use the same `python -m app` command under a `systemd` service with `Restart=always` instead of these scripts.
 
 ## Troubleshooting
 
@@ -416,7 +443,7 @@ Only raise `MAX_UPLOAD_MB` above 50 when those URLs point at a working local ser
 | `Conflict` errors in the log or the bot randomly stops | Another copy of the bot is running with the same token. Stop the extra copy. |
 | Telegram rejects a large upload | The official Bot API limit is 50 MB; install `ffmpeg` for automatic compression or use a local Bot API server. |
 
-Logs go to the terminal. Each link logs timings (status reply sent, download finished, upload finished, total handled time), so slow links can be profiled without debug logging. Failed links log the URL, user ID, chat ID, error type, and the underlying yt-dlp error for local diagnosis; the chat reply stays short and does not show that raw detail. A startup warning is logged if `TELEGRAM_AUTH_USER_IDS` is non-empty but the cookies file is unusable. HTTP client logs are kept at warning level so Telegram request URLs containing the bot token are not written at info level. Do not share log output if you add extra debug logging.
+Logs go to the terminal, and to `logs\bot-YYYYMMDD.log` when the bot is started by the supervisor. Each link logs timings (status reply sent, download finished, upload finished, total handled time), so slow links can be profiled without debug logging. Failed links log the URL, user ID, chat ID, error type, and the underlying yt-dlp error for local diagnosis; the chat reply stays short and does not show that raw detail. A startup warning is logged if `TELEGRAM_AUTH_USER_IDS` is non-empty but the cookies file is unusable. HTTP client logs are kept at warning level so Telegram request URLs containing the bot token are not written at info level. Do not share log output if you add extra debug logging.
 
 Before relying on the bot, run one live check yourself with your own bot token and a public test Reel: `/start`, send the link, confirm the video plays in Telegram with the caption and credit, and confirm `/status` no longer lists queued work.
 
@@ -451,6 +478,7 @@ app/
   instagram.py      link validation, cookie checks, yt-dlp download, ffmpeg compression, cache
   bot.py            Telegram handlers, queueing, delivery, logging setup
 tests/              unit and flow tests using fake downloaders and Telegram objects
+scripts/            Windows autostart, restart supervisor, and launcher
 .env.example        configuration template
 requirements.txt    runtime dependencies (pinned)
 requirements-dev.txt  runtime + test dependencies
