@@ -416,7 +416,7 @@ Only raise `MAX_UPLOAD_MB` above 50 when those URLs point at a working local ser
 | `Conflict` errors in the log or the bot randomly stops | Another copy of the bot is running with the same token. Stop the extra copy. |
 | Telegram rejects a large upload | The official Bot API limit is 50 MB; install `ffmpeg` for automatic compression or use a local Bot API server. |
 
-Logs go to the terminal. Each link logs timings (status reply sent, download finished, upload finished, total handled time), so slow links can be profiled without debug logging. A startup warning is logged if `TELEGRAM_AUTH_USER_IDS` is non-empty but the cookies file is unusable. HTTP client logs are kept at warning level so Telegram request URLs containing the bot token are not written at info level. Do not share log output if you add extra debug logging.
+Logs go to the terminal. Each link logs timings (status reply sent, download finished, upload finished, total handled time), so slow links can be profiled without debug logging. Failed links log the URL, user ID, chat ID, error type, and the underlying yt-dlp error for local diagnosis; the chat reply stays short and does not show that raw detail. A startup warning is logged if `TELEGRAM_AUTH_USER_IDS` is non-empty but the cookies file is unusable. HTTP client logs are kept at warning level so Telegram request URLs containing the bot token are not written at info level. Do not share log output if you add extra debug logging.
 
 Before relying on the bot, run one live check yourself with your own bot token and a public test Reel: `/start`, send the link, confirm the video plays in Telegram with the caption and credit, and confirm `/status` no longer lists queued work.
 
@@ -439,7 +439,7 @@ Install the development dependencies and run the test suite:
 .\.venv\Scripts\python.exe -m pytest
 ```
 
-The suite uses no network and no real Telegram or Instagram credentials (159 tests pass). It uses fake downloaders and Telegram objects and covers configuration validation (including open group chat IDs), link allowlisting and lookalike domains, multi-link parsing, caption truncation and chunking, cookie-file validation, auth retry and error mapping, carousels, cache hits/expiry/eviction, ffmpeg compression fallbacks, stale temp cleanup, Telegram handlers for private chats and groups, group addressing rules, group enabling with logged-in fallback for every member, plain-text delivery, status stages and progress text, overlapping upload/download locking, per-user queue caps, the Delete button and requester checks, `/status`, error handling, and error fallbacks.
+The suite uses no network and no real Telegram or Instagram credentials (160 tests pass). It uses fake downloaders and Telegram objects and covers configuration validation (including open group chat IDs), link allowlisting and lookalike domains, multi-link parsing, caption truncation and chunking, cookie-file validation, auth retry and error mapping, carousels, cache hits/expiry/eviction, ffmpeg compression fallbacks, stale temp cleanup, Telegram handlers for private chats and groups, group addressing rules, group enabling with logged-in fallback for every member, plain-text delivery, status stages and progress text, overlapping upload/download locking, per-user queue caps, the Delete button and requester checks, `/status`, error handling, and error fallbacks.
 
 ## Project layout
 

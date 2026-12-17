@@ -485,6 +485,27 @@ async def test_download_errors_are_shown_in_the_status_message(error):
     assert bot.videos == []
 
 
+async def test_download_failure_logs_link_and_underlying_error_without_showing_it(caplog):
+    error = DownloadFailedError(
+        "Instagram didn't return the video. The post may be private, removed, or temporarily blocked. Try again later."
+    )
+    error.detail = "ERROR: [Instagram] Code1: This content is not available"
+    handlers = make_handlers(FakeDownloader(error))
+    update, message = make_update(URL)
+
+    with caplog.at_level(logging.WARNING):
+        await handlers.handle_message(update, make_context())
+
+    records = [record for record in caplog.records if "Link failed" in record.message]
+    assert len(records) == 1
+    assert URL in records[0].message
+    assert "DownloadFailedError" in records[0].message
+    assert "This content is not available" in records[0].message
+    status = message.replies[0]
+    assert status.edits[-1] == str(error)
+    assert "This content is not available" not in status.edits[-1]
+
+
 async def test_upload_failure_reports_delivery_error_and_cleans_up(tmp_path):
     video = make_video(tmp_path)
     downloader = FakeDownloader(video)

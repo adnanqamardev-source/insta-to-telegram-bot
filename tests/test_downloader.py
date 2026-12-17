@@ -638,6 +638,9 @@ def test_auth_cookies_are_not_used_for_other_download_errors(tmp_path):
         downloader.download_for_user(URL, allow_auth=True)
 
     assert "private, removed" in str(exc_info.value)
+    assert exc_info.value.detail is not None
+    assert "This content is not available" in exc_info.value.detail
+    assert "This content is not available" not in str(exc_info.value)
     assert len(factory.calls) == 1
     assert "cookiefile" not in factory.calls[0]["params"]
     assert_all_job_dirs_cleaned(factory.calls)
@@ -650,6 +653,8 @@ def test_unexpected_exception_is_wrapped_and_cleaned(tmp_path):
         downloader.download_for_user(URL, allow_auth=True)
 
     assert "simulated crash" not in str(exc_info.value)
+    assert exc_info.value.detail is not None
+    assert "RuntimeError: simulated crash" in exc_info.value.detail
     assert len(factory.calls) == 1
     assert_all_job_dirs_cleaned(factory.calls)
 

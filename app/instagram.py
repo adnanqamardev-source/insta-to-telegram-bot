@@ -92,6 +92,9 @@ _DOWNLOAD_FAILED_MESSAGE = (
 class InstagramError(Exception):
     """Base class for errors whose message is safe to show to an allowed Telegram user."""
 
+    # Raw underlying error text for local logs only; never shown in chat.
+    detail: str | None = None
+
 
 class InvalidInstagramLinkError(InstagramError):
     """The message did not contain supported Instagram post or Reel links."""
@@ -441,7 +444,9 @@ class InstagramDownloader:
         except Exception as exc:
             shutil.rmtree(job_dir, ignore_errors=True)
             logger.exception("Unexpected failure while downloading an Instagram video")
-            raise DownloadFailedError(_DOWNLOAD_FAILED_MESSAGE) from exc
+            error = DownloadFailedError(_DOWNLOAD_FAILED_MESSAGE)
+            error.detail = f"{type(exc).__name__}: {exc}"[:500]
+            raise error from exc
 
     def _extract_info(
         self,
@@ -746,7 +751,10 @@ def _string_or_none(value: object) -> str | None:
 def _translate_download_error(message: str) -> InstagramError:
     text = message.lower()
     if any(marker in text for marker in _LOGIN_MARKERS):
-        return LoginRequiredError(message)
-    if any(marker in text for marker in _UNSUPPORTED_MARKERS):
-        return UnsupportedMediaError("This post doesn't contain a downloadable video.")
-    return DownloadFailedError(_DOWNLOAD_FAILED_MESSAGE)
+        error: InstagramError = LoginRequiredError(message)
+    elif any(marker in text for marker in _UNSUPPORTED_MARKERS):
+        error = UnsupportedMediaError("This post doesn't contain a downloadable video.")
+    else:
+        error = DownloadFailedError(_DOWNLOAD_FAILED_MESSAGE)
+    error.detail = message.strip()[:500] or None
+    return error

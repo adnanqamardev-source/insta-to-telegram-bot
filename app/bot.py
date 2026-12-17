@@ -465,6 +465,16 @@ class BotHandlers:
             delivered = time.monotonic()
             logger.info("Upload finished in %.2fs (%s)", delivered - downloaded, url)
         except InstagramError as exc:
+            detail = exc.detail
+            logger.warning(
+                "Link failed for user %s in chat %s (%s): %s: %s%s",
+                user_id,
+                chat_id,
+                url,
+                type(exc).__name__,
+                exc,
+                f" | underlying: {detail}" if detail else "",
+            )
             await self._show_error(reply_target, status, str(exc))
             return
         except Exception:
